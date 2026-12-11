@@ -1,9 +1,12 @@
 import React, { useEffect, useState } from "react";
-import { Calendar, Users, Phone, Mail, MapPin, Star, Play, X, Check, ArrowLeft, Building2 } from "lucide-react";
+import { Calendar, Users, Phone, Mail, MapPin, Star, Play, X, Check, ArrowLeft, Building2, Menu } from "lucide-react";
 import ChatBot from "./ChatBot";
+import { createBooking, getPropertyCatalog } from "./firebase";
+import { PROPERTY_CATALOGS, PROPERTY_NAMES } from "./propertyCatalog";
 
 function Navbar({ onBack, user, onLogout, onLogin }) {
   const [scrolled, setScrolled] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     const handleScroll = () => setScrolled(window.scrollY > 50);
@@ -25,11 +28,21 @@ function Navbar({ onBack, user, onLogout, onLogin }) {
             <span className="cv-brand-sub">RESIDENCY · CITY VIEW</span>
           </div>
         </div>
-        <ul className="cv-nav-links">
-          <li><a href="#home">Home</a></li>
-          <li><a href="#rooms">Rooms</a></li>
-          <li className="nav-hide-mobile"><a href="#amenities">Amenities</a></li>
-          <li className="nav-hide-mobile"><a href="#contact">Contact</a></li>
+        <button
+          className="cv-mobile-menu-toggle"
+          type="button"
+          aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+          aria-expanded={menuOpen}
+          aria-controls="city-primary-navigation"
+          onClick={() => setMenuOpen((open) => !open)}
+        >
+          {menuOpen ? <X size={22} /> : <Menu size={22} />}
+        </button>
+        <ul id="city-primary-navigation" className={`cv-nav-links ${menuOpen ? 'is-open' : ''}`}>
+          <li><a href="#home" onClick={() => setMenuOpen(false)}>Home</a></li>
+          <li><a href="#rooms" onClick={() => setMenuOpen(false)}>Rooms</a></li>
+          <li className="nav-hide-mobile"><a href="#amenities" onClick={() => setMenuOpen(false)}>Amenities</a></li>
+          <li className="nav-hide-mobile"><a href="#contact" onClick={() => setMenuOpen(false)}>Contact</a></li>
           <li>
             {user && (
               <div className="cv-user-info">
@@ -70,7 +83,7 @@ function Hero() {
         <div className="cv-hero-features">
           <div className="cv-feature-item">
             <Check size={20} />
-            <span>Premium City Rooms</span>
+            <span>Rooms &amp; Cottages</span>
           </div>
           <div className="cv-feature-item">
             <Check size={20} />
@@ -95,136 +108,259 @@ function Hero() {
   );
 }
 
-function BookingPopup({ isOpen, onClose, roomTitle, maxRooms, property }) {
+// Pricing data per room type (per night, per room in INR)
+function BookingPopup({ isOpen, onClose, roomTitle, maxRooms, pricePerNight, property }) {
+  const today = new Date().toISOString().split('T')[0];
+
   const [bookingData, setBookingData] = useState({
     name: "", email: "", phone: "", checkin: "", checkout: "", rooms: "1", adults: "2", children: "0"
   });
+  const [errors, setErrors] = useState({});
+  const [loading, setLoading] = useState(false);
+  const [success, setSuccess] = useState(false);
+
+  const nights = (() => {
+    if (!bookingData.checkin || !bookingData.checkout) return 0;
+    const diff = new Date(bookingData.checkout) - new Date(bookingData.checkin);
+    return Math.max(0, Math.floor(diff / (1000 * 60 * 60 * 24)));
+  })();
+
+  const totalPrice = pricePerNight * nights * parseInt(bookingData.rooms || 1);
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
+    setErrors(prev => ({ ...prev, [name]: '' }));
+
+    if (name === 'checkin') {
+      setBookingData(prev => {
+        const newState = { ...prev, checkin: value };
+        if (!prev.checkout || new Date(prev.checkout) <= new Date(value)) {
+          const next = new Date(value);
+          next.setDate(next.getDate() + 1);
+          newState.checkout = next.toISOString().split('T')[0];
+        }
+        return newState;
+      });
+      return;
+    }
     setBookingData(prev => ({ ...prev, [name]: value }));
   };
 
+  const validate = () => {
+    const errs = {};
+    if (!bookingData.name.trim()) errs.name = 'Full name is required';
+    if (!bookingData.email.trim()) {
+      errs.email = 'Email is required';
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(bookingData.email)) {
+      errs.email = 'Enter a valid email address';
+    }
+    if (!bookingData.phone.trim()) {
+      errs.phone = 'Phone number is required';
+    } else if (!/^[+]?[\d\s\-()]{7,15}$/.test(bookingData.phone)) {
+      errs.phone = 'Enter a valid phone number';
+    }
+    if (!bookingData.checkin) errs.checkin = 'Check-in date is required';
+    if (!bookingData.checkout) errs.checkout = 'Check-out date is required';
+    if (bookingData.checkin && bookingData.checkout &&
+        new Date(bookingData.checkout) <= new Date(bookingData.checkin)) {
+      errs.checkout = 'Check-out must be after check-in';
+    }
+    return errs;
+  };
+
   const handleSubmit = async () => {
-    if (!bookingData.name || !bookingData.email || !bookingData.phone || !bookingData.checkin || !bookingData.checkout) {
-      alert('Please fill in all required fields.');
-      return;
-    }
+    const errs = validate();
+    if (Object.keys(errs).length > 0) { setErrors(errs); return; }
+
+    setLoading(true);
     try {
-      const botToken = '8007590401:AAH1RcXj_dio2DWXg8Ob5gq902kWXiHVwJE';
-      const chatId = '1350433378';
-      const message = `
-🏨 New Booking Request
-━━━━━━━━━━━━━━━━━━
-🏢 Property: ${property || "Roshan's Chennai Grand Residency – City View"}
-🏷️ Room Type: ${roomTitle}
-👤 Name: ${bookingData.name}
-📧 Email: ${bookingData.email}
-📱 Phone: ${bookingData.phone}
-🏠 Number of Rooms: ${bookingData.rooms}
-👥 Adults: ${bookingData.adults}
-👶 Children: ${bookingData.children}
-📅 Check-in: ${bookingData.checkin}
-📅 Check-out: ${bookingData.checkout}
-━━━━━━━━━━━━━━━━━━
-      `.trim();
+      const bookingDetails = {
+        property: property || "Roshan's Chennai Grand Residency – City View",
+        roomTitle,
+        ...bookingData,
+        estTotal: totalPrice
+      };
 
-      const response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chat_id: chatId, text: message, parse_mode: 'HTML' }),
-      });
-
-      if (response.ok) {
-        alert('✨ Booking request sent successfully! We will contact you shortly.');
-        setBookingData({ name: "", email: "", phone: "", checkin: "", checkout: "", rooms: "1", adults: "2", children: "0" });
-        onClose();
-      } else {
-        throw new Error('Failed');
+      const availabilityCheck = await createBooking(bookingDetails, maxRooms);
+      if (!availabilityCheck.success) {
+        setErrors({ submit: availabilityCheck.error });
+        setLoading(false);
+        return;
       }
-    } catch {
-      alert('Failed to send booking request. Please try again later.');
+
+      // The Firestore trigger sends booking notifications server-side.
+      setSuccess(true);
+    } catch (error) {
+      console.error("Could not submit booking:", error);
+      setErrors({ submit: "Could not submit your booking. Please try again." });
+    } finally {
+      setLoading(false);
     }
+  };
+
+  const handleClose = () => {
+    setSuccess(false);
+    setErrors({});
+    setLoading(false);
+    setBookingData({ name: "", email: "", phone: "", checkin: "", checkout: "", rooms: "1", adults: "2", children: "0" });
+    onClose();
   };
 
   if (!isOpen) return null;
 
   return (
-    <div className="cv-popup-overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="cv-popup-overlay" onClick={(e) => e.target === e.currentTarget && handleClose()}>
       <div className="cv-popup-content">
-        <button className="cv-popup-close" onClick={onClose}><X size={24} /></button>
-        <div className="cv-popup-header">
-          <h3>Reserve Your Stay</h3>
-          <p className="cv-popup-subtitle">{roomTitle}</p>
-        </div>
-        <div className="cv-popup-form">
-          <div className="cv-form-row">
-            <div className="cv-input-group">
-              <label>Full Name *</label>
-              <input type="text" name="name" placeholder="John Doe" value={bookingData.name} onChange={handleInputChange} />
+        <button className="cv-popup-close" onClick={handleClose}><X size={22} /></button>
+
+        {success ? (
+          <div className="cv-booking-success">
+            <div className="cv-success-icon-wrap">
+              <div className="cv-success-ring" />
+              <Check size={36} strokeWidth={2.5} />
             </div>
-            <div className="cv-input-group">
-              <label>Email Address *</label>
-              <input type="email" name="email" placeholder="john@example.com" value={bookingData.email} onChange={handleInputChange} />
+            <h3>Booking Confirmed! 🎉</h3>
+            <p>Your reservation request has been sent. Our team will contact you shortly to confirm your stay.</p>
+            <div className="cv-success-summary">
+              <div className="cv-ss-row"><span>Room</span><strong>{roomTitle}</strong></div>
+              <div className="cv-ss-row"><span>Check-in</span><strong>{new Date(bookingData.checkin).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</strong></div>
+              <div className="cv-ss-row"><span>Check-out</span><strong>{new Date(bookingData.checkout).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</strong></div>
+              <div className="cv-ss-row"><span>Duration</span><strong>{nights} Night{nights !== 1 ? 's' : ''}</strong></div>
+              <div className="cv-ss-row cv-total-row"><span>Est. Total</span><strong>₹{totalPrice.toLocaleString('en-IN')}</strong></div>
             </div>
+            <button className="cv-submit-btn" style={{ marginTop: '28px' }} onClick={handleClose}>Done</button>
           </div>
-          <div className="cv-form-row">
-            <div className="cv-input-group">
-              <label>Phone Number *</label>
-              <input type="tel" name="phone" placeholder="+91 XXXXX XXXXX" value={bookingData.phone} onChange={handleInputChange} />
+        ) : (
+          <>
+            <div className="cv-popup-header">
+              <div className="cv-popup-header-icon">🏙️</div>
+              <h3>Reserve Your Stay</h3>
+              <p className="cv-popup-subtitle">{roomTitle}</p>
             </div>
-            <div className="cv-input-group">
-              <label>Number of Rooms *</label>
-              <select name="rooms" value={bookingData.rooms} onChange={handleInputChange}>
-                {[...Array(maxRooms)].map((_, i) => (
-                  <option key={i + 1} value={i + 1}>{i + 1} Room{i !== 0 ? 's' : ''}</option>
-                ))}
-              </select>
+            <div className="cv-popup-form">
+              {/* Dates */}
+              <div className="cv-form-row">
+                <div className="cv-input-group">
+                  <label>Check-in Date *</label>
+                  <input type="date" name="checkin" min={today}
+                    value={bookingData.checkin} onChange={handleInputChange}
+                    className={errors.checkin ? 'cv-input-error' : ''} />
+                  {errors.checkin && <span className="cv-field-error">{errors.checkin}</span>}
+                </div>
+                <div className="cv-input-group">
+                  <label>Check-out Date *</label>
+                  <input type="date" name="checkout"
+                    min={bookingData.checkin || today}
+                    value={bookingData.checkout} onChange={handleInputChange}
+                    className={errors.checkout ? 'cv-input-error' : ''} />
+                  {errors.checkout && <span className="cv-field-error">{errors.checkout}</span>}
+                </div>
+              </div>
+
+              {/* Summary bar */}
+              {nights > 0 && (
+                <div className="cv-booking-summary-bar">
+                  <div className="cv-bsb-item">
+                    <span className="cv-bsb-label">Duration</span>
+                    <span className="cv-bsb-value">🌙 {nights} Night{nights !== 1 ? 's' : ''}</span>
+                  </div>
+                  <div className="cv-bsb-divider" />
+                  <div className="cv-bsb-item">
+                    <span className="cv-bsb-label">Rate</span>
+                    <span className="cv-bsb-value">₹{pricePerNight.toLocaleString('en-IN')}/night</span>
+                  </div>
+                  <div className="cv-bsb-divider" />
+                  <div className="cv-bsb-item">
+                    <span className="cv-bsb-label">Est. Total</span>
+                    <span className="cv-bsb-value cv-bsb-total">₹{totalPrice.toLocaleString('en-IN')}</span>
+                  </div>
+                </div>
+              )}
+
+              {/* Rooms + Guests */}
+              <div className="cv-form-row">
+                <div className="cv-input-group">
+                  <label>Number of Rooms *</label>
+                  <select name="rooms" value={bookingData.rooms} onChange={handleInputChange}>
+                    {[...Array(maxRooms)].map((_, i) => (
+                      <option key={i + 1} value={i + 1}>{i + 1} Room{i !== 0 ? 's' : ''}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="cv-input-group">
+                  <label>Adults *</label>
+                  <select name="adults" value={bookingData.adults} onChange={handleInputChange}>
+                    {[...Array(6)].map((_, i) => (
+                      <option key={i + 1} value={i + 1}>{i + 1} Adult{i !== 0 ? 's' : ''}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div className="cv-form-row">
+                <div className="cv-input-group">
+                  <label>Children</label>
+                  <select name="children" value={bookingData.children} onChange={handleInputChange}>
+                    {[...Array(4)].map((_, i) => (
+                      <option key={i} value={i}>{i} Child{i !== 1 ? 'ren' : ''}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="cv-input-group" />
+              </div>
+
+              {/* Contact */}
+              <div className="cv-form-section-label">Contact Information</div>
+              <div className="cv-form-row">
+                <div className="cv-input-group">
+                  <label>Full Name *</label>
+                  <input type="text" name="name" placeholder="John Doe"
+                    value={bookingData.name} onChange={handleInputChange}
+                    className={errors.name ? 'cv-input-error' : ''} />
+                  {errors.name && <span className="cv-field-error">{errors.name}</span>}
+                </div>
+                <div className="cv-input-group">
+                  <label>Email Address *</label>
+                  <input type="email" name="email" placeholder="john@example.com"
+                    value={bookingData.email} onChange={handleInputChange}
+                    className={errors.email ? 'cv-input-error' : ''} />
+                  {errors.email && <span className="cv-field-error">{errors.email}</span>}
+                </div>
+              </div>
+              <div className="cv-form-row">
+                <div className="cv-input-group">
+                  <label>Phone Number *</label>
+                  <input type="tel" name="phone" placeholder="+91 XXXXX XXXXX"
+                    value={bookingData.phone} onChange={handleInputChange}
+                    className={errors.phone ? 'cv-input-error' : ''} />
+                  {errors.phone && <span className="cv-field-error">{errors.phone}</span>}
+                </div>
+                <div className="cv-input-group" />
+              </div>
+
+              {errors.submit && (
+                <div className="cv-submit-error">{errors.submit}</div>
+              )}
+
+              <button className="cv-submit-btn" onClick={handleSubmit} disabled={loading}>
+                {loading ? (
+                  <><div className="cv-btn-spinner" /> Sending Request…</>
+                ) : (
+                  <><Check size={20} /> Confirm Reservation</>
+                )}
+              </button>
             </div>
-          </div>
-          <div className="cv-form-row">
-            <div className="cv-input-group">
-              <label>Adults *</label>
-              <select name="adults" value={bookingData.adults} onChange={handleInputChange}>
-                {[...Array(6)].map((_, i) => (
-                  <option key={i + 1} value={i + 1}>{i + 1} Adult{i !== 0 ? 's' : ''}</option>
-                ))}
-              </select>
-            </div>
-            <div className="cv-input-group">
-              <label>Children</label>
-              <select name="children" value={bookingData.children} onChange={handleInputChange}>
-                {[...Array(4)].map((_, i) => (
-                  <option key={i} value={i}>{i} Child{i !== 1 ? 'ren' : ''}</option>
-                ))}
-              </select>
-            </div>
-          </div>
-          <div className="cv-form-row">
-            <div className="cv-input-group">
-              <label>Check-in Date *</label>
-              <input type="date" name="checkin" value={bookingData.checkin} onChange={handleInputChange} />
-            </div>
-            <div className="cv-input-group">
-              <label>Check-out Date *</label>
-              <input type="date" name="checkout" value={bookingData.checkout} onChange={handleInputChange} />
-            </div>
-          </div>
-          <button className="cv-submit-btn" onClick={handleSubmit}>
-            <Check size={20} />
-            Confirm Reservation
-          </button>
-        </div>
+          </>
+        )}
       </div>
     </div>
   );
 }
 
-function RoomCard({ title, desc, imgSrc, maxRooms, onBookNow }) {
+function RoomCard({ item, onBookNow }) {
   return (
     <div className="cv-room-card">
       <div className="cv-room-image">
-        <img src={imgSrc} alt={title} />
+        <img src={item.image} alt={item.title} />
         <div className="cv-room-badge">
           <Star size={16} fill="currentColor" />
           <span>5.0</span>
@@ -232,10 +368,11 @@ function RoomCard({ title, desc, imgSrc, maxRooms, onBookNow }) {
         <div className="cv-city-tag">🌆 City View</div>
       </div>
       <div className="cv-room-details">
-        <h3 className="cv-room-title">{title}</h3>
-        <p className="cv-room-desc">{desc}</p>
+        <h3 className="cv-room-title">{item.title}</h3>
+        <p className="cv-room-desc">{item.description}</p>
+        <p className="cv-room-desc">₹{Number(item.price).toLocaleString("en-IN")} / night</p>
         <div className="cv-room-footer">
-          <button className="cv-book-btn" onClick={() => onBookNow(title, maxRooms)}>
+          <button className="cv-book-btn" onClick={() => onBookNow(item)}>
             Book Now
           </button>
         </div>
@@ -244,9 +381,7 @@ function RoomCard({ title, desc, imgSrc, maxRooms, onBookNow }) {
   );
 }
 
-function Rooms() {
-  const [popupData, setPopupData] = useState({ isOpen: false, roomTitle: "", maxRooms: 1 });
-
+function Rooms({ accommodations, onBookNow }) {
   return (
     <section className="cv-rooms-section" id="rooms">
       <div className="cv-section-header">
@@ -257,35 +392,8 @@ function Rooms() {
         </p>
       </div>
       <div className="cv-rooms-grid">
-        <RoomCard
-          title="City Deluxe Room"
-          desc="Spacious city-facing suite with king-size bed, panoramic skyline views, and premium WiFi for the modern traveler."
-          imgSrc="/city-deluxe.png"
-          maxRooms={2}
-          onBookNow={(title, max) => setPopupData({ isOpen: true, roomTitle: title, maxRooms: max })}
-        />
-        <RoomCard
-          title="Family Room"
-          desc="Generously sized family room with comfortable double beds, warm decor, and everything your family needs for a perfect stay."
-          imgSrc="/city-family.png"
-          maxRooms={4}
-          onBookNow={(title, max) => setPopupData({ isOpen: true, roomTitle: title, maxRooms: max })}
-        />
-        <RoomCard
-          title="Standard Room"
-          desc="Well-appointed standard room with a cozy double bed, elegant wooden interiors, and all essential modern amenities."
-          imgSrc="/city-standard.png"
-          maxRooms={3}
-          onBookNow={(title, max) => setPopupData({ isOpen: true, roomTitle: title, maxRooms: max })}
-        />
+        {accommodations.map((item) => <RoomCard key={item.id} item={item} onBookNow={onBookNow} />)}
       </div>
-      <BookingPopup
-        isOpen={popupData.isOpen}
-        onClose={() => setPopupData({ isOpen: false, roomTitle: "", maxRooms: 1 })}
-        roomTitle={popupData.roomTitle}
-        maxRooms={popupData.maxRooms}
-        property="Roshan's Chennai Grand Residency – City View"
-      />
     </section>
   );
 }
@@ -352,20 +460,27 @@ function Footer() {
 }
 
 export default function CityViewResidency({ onBack, user, onLogout, onLogin }) {
-  const [chatBooking, setChatBooking] = useState({ isOpen: false, roomTitle: "", maxRooms: 1 });
+  const [accommodations, setAccommodations] = useState(PROPERTY_CATALOGS.city);
+  const [booking, setBooking] = useState({ isOpen: false, roomTitle: "", maxRooms: 1, pricePerNight: 3000 });
 
-  const roomMaxMap = {
-    "City Deluxe Room": 2,
-    "Family Room": 4,
-    "Standard Room": 3,
-  };
+  useEffect(() => {
+    let active = true;
+    getPropertyCatalog("city", PROPERTY_CATALOGS.city).then((items) => {
+      if (active) setAccommodations(items);
+    }).catch((error) => console.warn("Could not load updated room listings:", error));
+    return () => { active = false; };
+  }, []);
+
+  const openBooking = (item) => setBooking({
+    isOpen: true,
+    roomTitle: item.title,
+    maxRooms: Number(item.maxRooms) || 1,
+    pricePerNight: Number(item.price) || 0,
+  });
 
   const handleChatBookNow = (roomName) => {
-    setChatBooking({
-      isOpen: true,
-      roomTitle: roomName,
-      maxRooms: roomMaxMap[roomName] || 1,
-    });
+    const item = accommodations.find((accommodation) => accommodation.title === roomName);
+    if (item) openBooking(item);
   };
 
   useEffect(() => {
@@ -377,7 +492,7 @@ export default function CityViewResidency({ onBack, user, onLogout, onLogin }) {
     <div className="cv-app">
       <Navbar onBack={onBack} user={user} onLogout={onLogout} onLogin={onLogin} />
       <Hero />
-      <Rooms />
+      <Rooms accommodations={accommodations} onBookNow={openBooking} />
       <Amenities />
       <Footer />
       <ChatBot 
@@ -387,11 +502,12 @@ export default function CityViewResidency({ onBack, user, onLogout, onLogin }) {
         googleMapsLink="https://www.google.com/maps/search/No+02,+Vilpatti+Road,+Naidupuram,+Kodaikanal"
       />
       <BookingPopup
-        isOpen={chatBooking.isOpen}
-        onClose={() => setChatBooking({ isOpen: false, roomTitle: "", maxRooms: 1 })}
-        roomTitle={chatBooking.roomTitle}
-        maxRooms={chatBooking.maxRooms}
-        property="Roshan's Chennai Grand Residency – City View"
+        isOpen={booking.isOpen}
+        onClose={() => setBooking((current) => ({ ...current, isOpen: false }))}
+        roomTitle={booking.roomTitle}
+        maxRooms={booking.maxRooms}
+        pricePerNight={booking.pricePerNight}
+        property={PROPERTY_NAMES.city}
       />
 
       <style>{`
@@ -493,6 +609,21 @@ export default function CityViewResidency({ onBack, user, onLogout, onLogin }) {
           display: flex;
           gap: 36px;
           list-style: none;
+        }
+
+        .cv-mobile-menu-toggle {
+          display: none;
+          align-items: center;
+          justify-content: center;
+          width: 40px;
+          height: 40px;
+          padding: 0;
+          color: #1a1a1a;
+          background: transparent;
+          border: 1px solid rgba(0, 0, 0, 0.12);
+          border-radius: 10px;
+          cursor: pointer;
+          flex-shrink: 0;
         }
 
         .cv-nav-links a {
@@ -623,6 +754,7 @@ export default function CityViewResidency({ onBack, user, onLogout, onLogin }) {
         .cv-hero {
           position: relative;
           height: 100vh;
+          padding-top: 76px;
           background: linear-gradient(135deg, #0a0f1e 0%, #0d2137 50%, #0a1628 100%);
           display: flex;
           align-items: center;
@@ -1065,6 +1197,135 @@ export default function CityViewResidency({ onBack, user, onLogout, onLogin }) {
           box-shadow: 0 0 0 4px rgba(21,101,192,0.1);
         }
 
+        .cv-popup-header-icon { font-size: 36px; margin-bottom: 12px; }
+
+        .cv-form-section-label {
+          font-size: 13px;
+          font-weight: 700;
+          color: #1565c0;
+          letter-spacing: 1.5px;
+          text-transform: uppercase;
+          margin: 8px 0 16px;
+          padding-top: 8px;
+          border-top: 1px solid rgba(21,101,192,0.12);
+        }
+
+        /* Summary Bar */
+        .cv-booking-summary-bar {
+          display: flex;
+          align-items: center;
+          background: linear-gradient(135deg, rgba(21,101,192,0.07), rgba(66,165,245,0.05));
+          border: 1px solid rgba(21,101,192,0.2);
+          border-radius: 14px;
+          padding: 16px 24px;
+          margin-bottom: 24px;
+          animation: cvFadeInUp 0.3s ease;
+        }
+
+        @keyframes cvFadeInUp {
+          from { opacity: 0; transform: translateY(8px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+
+        .cv-bsb-item { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+        .cv-bsb-label { font-size: 11px; font-weight: 600; color: #999; text-transform: uppercase; letter-spacing: 1px; }
+        .cv-bsb-value { font-size: 15px; font-weight: 600; color: #1a1a1a; }
+        .cv-bsb-total { color: #1565c0; font-size: 17px; }
+        .cv-bsb-divider { width: 1px; height: 36px; background: rgba(21,101,192,0.2); }
+
+        /* Field errors */
+        .cv-input-group input.cv-input-error,
+        .cv-input-group select.cv-input-error {
+          border-color: #e53935;
+          background: rgba(229,57,53,0.03);
+        }
+
+        .cv-field-error { font-size: 12px; color: #e53935; font-weight: 500; margin-top: -4px; }
+
+        .cv-submit-error {
+          background: rgba(229,57,53,0.08);
+          border: 1px solid rgba(229,57,53,0.2);
+          border-radius: 10px;
+          padding: 14px 18px;
+          font-size: 14px;
+          color: #c62828;
+          margin-top: 16px;
+        }
+
+        /* Button spinner */
+        .cv-btn-spinner {
+          width: 18px; height: 18px;
+          border: 2.5px solid rgba(255,255,255,0.3);
+          border-top-color: white;
+          border-radius: 50%;
+          animation: cvSpin 0.7s linear infinite;
+          flex-shrink: 0;
+        }
+
+        @keyframes cvSpin { to { transform: rotate(360deg); } }
+
+        /* Success screen */
+        .cv-booking-success {
+          padding: 60px 48px;
+          text-align: center;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 16px;
+        }
+
+        .cv-success-icon-wrap {
+          position: relative;
+          width: 80px; height: 80px;
+          display: flex; align-items: center; justify-content: center;
+          color: #1565c0;
+          margin-bottom: 8px;
+        }
+
+        .cv-success-ring {
+          position: absolute; inset: 0;
+          border-radius: 50%;
+          background: linear-gradient(135deg, rgba(21,101,192,0.1), rgba(66,165,245,0.08));
+          border: 2px solid rgba(21,101,192,0.3);
+          animation: cvPopIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        @keyframes cvPopIn {
+          from { transform: scale(0.5); opacity: 0; }
+          to { transform: scale(1); opacity: 1; }
+        }
+
+        .cv-booking-success h3 { font-size: 28px; font-weight: 700; color: #1a1a1a; }
+        .cv-booking-success > p { font-size: 15px; color: #666; max-width: 340px; line-height: 1.6; }
+
+        .cv-success-summary {
+          width: 100%;
+          background: #f5f8ff;
+          border-radius: 16px;
+          overflow: hidden;
+          margin-top: 8px;
+        }
+
+        .cv-ss-row {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          padding: 14px 24px;
+          border-bottom: 1px solid rgba(0,0,0,0.05);
+          font-size: 14px;
+        }
+
+        .cv-ss-row:last-child { border-bottom: none; }
+        .cv-ss-row span { color: #888; }
+        .cv-ss-row strong { color: #1a1a1a; font-weight: 600; }
+
+        .cv-total-row {
+          background: linear-gradient(135deg, rgba(21,101,192,0.07), rgba(66,165,245,0.05));
+        }
+
+        .cv-total-row span { color: #1565c0; font-weight: 600; }
+        .cv-total-row strong { color: #1565c0; font-size: 17px; }
+
         .cv-submit-btn {
           width: 100%;
           padding: 18px 32px;
@@ -1084,10 +1345,12 @@ export default function CityViewResidency({ onBack, user, onLogout, onLogin }) {
           font-family: inherit;
         }
 
-        .cv-submit-btn:hover {
+        .cv-submit-btn:hover:not(:disabled) {
           transform: translateY(-2px);
           box-shadow: 0 12px 40px rgba(21,101,192,0.4);
         }
+
+        .cv-submit-btn:disabled { opacity: 0.7; cursor: not-allowed; }
 
         /* Footer */
         .cv-footer {
@@ -1183,8 +1446,29 @@ export default function CityViewResidency({ onBack, user, onLogout, onLogin }) {
         }
 
         @media (max-width: 768px) {
-          .cv-nav-container { padding: 14px 20px; gap: 12px; }
-          .cv-nav-links { display: none; }
+          .cv-nav-container { position: relative; padding: 12px 16px; gap: 10px; }
+          .cv-nav-links {
+            display: none;
+            position: absolute;
+            top: 100%;
+            left: 0;
+            right: 0;
+            flex-direction: column;
+            gap: 0;
+            padding: 8px 20px 16px;
+            background: rgba(255, 255, 255, 0.98);
+            border-top: 1px solid rgba(0, 0, 0, 0.05);
+            box-shadow: 0 12px 24px rgba(0, 0, 0, 0.08);
+          }
+          .cv-nav-links.is-open { display: flex; }
+          .cv-nav-links li { padding: 10px 0; }
+          .cv-nav-links a { display: block; font-size: 15px; }
+          .cv-mobile-menu-toggle { display: flex; }
+          .cv-logo { min-width: 0; margin-right: auto; gap: 8px; }
+          .cv-logo-text { min-width: 0; overflow: hidden; }
+          .cv-brand-name, .cv-brand-sub { white-space: nowrap; }
+          .cv-brand-name { overflow: hidden; text-overflow: ellipsis; }
+          .cv-brand-sub { overflow: hidden; text-overflow: ellipsis; }
           .cv-hero-title { font-size: 38px; }
           .cv-hero-description { font-size: 16px; }
           .cv-hero-features { flex-direction: column; gap: 16px; align-items: center; }
@@ -1199,6 +1483,9 @@ export default function CityViewResidency({ onBack, user, onLogout, onLogin }) {
         @media (max-width: 480px) {
           .cv-hero-title { font-size: 30px; }
           .cv-back-btn span { display: none; }
+          .cv-back-btn { width: 40px; height: 40px; justify-content: center; padding: 0; flex-shrink: 0; }
+          .cv-brand-name { font-size: 11px; }
+          .cv-brand-sub { font-size: 9px; letter-spacing: 1px; }
         }
       `}</style>
     </div>

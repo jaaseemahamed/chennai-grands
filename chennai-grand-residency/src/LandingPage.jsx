@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from "react";
-import { MapPin, Star, Mountain, Building2, ArrowRight } from "lucide-react";
+import { MapPin, Phone, Star, Mountain, Building2, ArrowRight, Menu, X } from "lucide-react";
 import ChatBot from "./ChatBot";
 
 export default function LandingPage({ onSelectResort, user, onLogout, onLogin }) {
   const [hovered, setHovered] = useState(null);
   const [visible, setVisible] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     setTimeout(() => setVisible(true), 100);
@@ -23,7 +24,12 @@ export default function LandingPage({ onSelectResort, user, onLogout, onLogin })
       </div>
 
       {/* Header */}
-      <header className={`landing-header ${visible ? "visible" : ""}`}>
+      <header
+        className={`landing-header ${visible ? "visible" : ""}`}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") setMenuOpen(false);
+        }}
+      >
         <div className="landing-logo">
           <div className="landing-logo-icon">CGR</div>
           <div className="landing-logo-text">
@@ -31,12 +37,33 @@ export default function LandingPage({ onSelectResort, user, onLogout, onLogin })
             <span className="landing-brand-sub">RESIDENCY GROUP</span>
           </div>
         </div>
-        {user && (
-          <div className="landing-user-bar">
-            <span className="landing-user-greet">👋 Welcome, <strong>{user.displayName || user.name || user.email}</strong></span>
-            <button className="landing-logout-btn" onClick={onLogout}>Sign Out</button>
+        <div className="landing-header-actions">
+          {user && (
+            <div className="landing-user-bar">
+              <span className="landing-user-greet">👋 Welcome, <strong>{user.displayName || user.name || user.email}</strong></span>
+              <button className="landing-logout-btn" onClick={onLogout}>Sign Out</button>
+            </div>
+          )}
+          <div className="landing-nav">
+            <button
+              className="landing-menu-toggle"
+              type="button"
+              aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"}
+              aria-expanded={menuOpen}
+              aria-controls="landing-navigation"
+              onClick={() => setMenuOpen((open) => !open)}
+            >
+              {menuOpen ? <X size={23} aria-hidden="true" /> : <Menu size={23} aria-hidden="true" />}
+            </button>
+            {menuOpen && (
+              <nav className="landing-navigation" id="landing-navigation" aria-label="Main navigation">
+                <a href="#landing-home" onClick={() => setMenuOpen(false)}>Home</a>
+                <a href="#landing-resorts" onClick={() => setMenuOpen(false)}>Resorts</a>
+                <a href="#landing-contact" onClick={() => setMenuOpen(false)}>Contact</a>
+              </nav>
+            )}
           </div>
-        )}
+        </div>
       </header>
 
       {/* Hero Text */}
@@ -51,8 +78,29 @@ export default function LandingPage({ onSelectResort, user, onLogout, onLogin })
         </p>
       </div>
 
+      <section id="landing-home" className="landing-about" aria-labelledby="landing-about-title">
+        <div className="landing-about-copy">
+          <p className="landing-section-eyebrow">ABOUT OUR STAYS</p>
+          <h2 id="landing-about-title">Two Kodaikanal stays, thoughtful care throughout.</h2>
+          <p>
+            For 2.5 years, Chennai Grand Residency Group has welcomed guests to two
+            distinct Kodaikanal stays: a peaceful mountain-view retreat and a city-view
+            residence.
+          </p>
+          <p>
+            We help guests choose the stay that suits them and provide attentive support
+            with questions and booking requests throughout their visit.
+          </p>
+        </div>
+        <div className="landing-about-highlight">
+          <strong>2.5</strong>
+          <span>years in hospitality</span>
+          <span className="landing-about-support">Guest support throughout your stay</span>
+        </div>
+      </section>
+
       {/* Resort Cards */}
-      <div className={`landing-cards ${visible ? "visible" : ""}`}>
+      <div id="landing-resorts" className={`landing-cards ${visible ? "visible" : ""}`}>
 
         {/* Card 1: Hill & Mountain View – Kodaikanal */}
         <div
@@ -134,11 +182,46 @@ export default function LandingPage({ onSelectResort, user, onLogout, onLogin })
         </div>
       </div>
 
+      <section id="landing-contact" className="landing-contact" aria-labelledby="landing-contact-title">
+        <div className="landing-contact-heading">
+          <p className="landing-section-eyebrow">WE'RE HERE TO HELP</p>
+          <h2 id="landing-contact-title">Contact &amp; Locations</h2>
+          <p>Call us or get directions to either Chennai Grand Residency stay.</p>
+        </div>
+        <div className="landing-contact-grid">
+          <article className="landing-contact-card">
+            <h3>Chennai Grand Residency</h3>
+            <p className="landing-contact-type">Hill &amp; Mountain View</p>
+            <address>
+              Near Manorama Building, Pachamarathu Odai, Naidupuram, Kodaikanal
+            </address>
+            <a href="tel:+919342106671"><Phone size={17} /> +91 93421 06671</a>
+            <a href="tel:+919789058023"><Phone size={17} /> +91 97890 58023</a>
+            <a href="https://maps.app.goo.gl/y2HpCeBNegftkiMfA" target="_blank" rel="noreferrer">
+              <MapPin size={17} /> Get directions
+            </a>
+          </article>
+          <article className="landing-contact-card city-contact-card">
+            <h3>Roshan's Chennai Grand Residency</h3>
+            <p className="landing-contact-type">City View</p>
+            <address>No 02, Vilpatti Road, Naidupuram, Kodaikanal</address>
+            <a href="tel:+919342106671"><Phone size={17} /> +91 93421 06671</a>
+            <a href="tel:+919789058023"><Phone size={17} /> +91 97890 58023</a>
+            <a href="https://www.google.com/maps/search/No+02,+Vilpatti+Road,+Naidupuram,+Kodaikanal" target="_blank" rel="noreferrer">
+              <MapPin size={17} /> Get directions
+            </a>
+          </article>
+        </div>
+      </section>
+
       <ChatBot mode="landing" onSelectProperty={onSelectResort} />
  
       {/* Footer */}
       <div className="landing-footer">
         <p>© 2025 Chennai Grand Residency Group · All Rights Reserved</p>
+        <button className="landing-admin-link" onClick={() => onSelectResort("admin")}>
+          🔑 Admin Dashboard
+        </button>
       </div>
 
       <style>{`
@@ -212,6 +295,7 @@ export default function LandingPage({ onSelectResort, user, onLogout, onLogin })
           width: 100%;
           padding: 32px 60px;
           display: flex;
+          flex-wrap: wrap;
           justify-content: space-between;
           align-items: center;
           opacity: 0;
@@ -220,6 +304,71 @@ export default function LandingPage({ onSelectResort, user, onLogout, onLogin })
         }
 
         .landing-header.visible { opacity: 1; transform: translateY(0); }
+
+        .landing-header-actions {
+          display: flex;
+          align-items: center;
+          gap: 18px;
+          margin-left: auto;
+        }
+
+        .landing-nav { position: relative; }
+
+        .landing-menu-toggle {
+          width: 48px;
+          height: 48px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          border: 1px solid rgba(212, 175, 55, 0.45);
+          border-radius: 14px;
+          background: rgba(255, 255, 255, 0.06);
+          color: #f4d03f;
+          cursor: pointer;
+          transition: background 0.25s, border-color 0.25s, transform 0.25s;
+        }
+
+        .landing-menu-toggle:hover {
+          background: rgba(212, 175, 55, 0.14);
+          border-color: rgba(212, 175, 55, 0.75);
+          transform: translateY(-1px);
+        }
+
+        .landing-menu-toggle:focus-visible,
+        .landing-navigation a:focus-visible {
+          outline: 2px solid #f4d03f;
+          outline-offset: 3px;
+        }
+
+        .landing-navigation {
+          position: absolute;
+          top: calc(100% + 12px);
+          right: 0;
+          z-index: 20;
+          min-width: 180px;
+          display: flex;
+          flex-direction: column;
+          padding: 8px;
+          border: 1px solid rgba(212, 175, 55, 0.3);
+          border-radius: 14px;
+          background: rgba(14, 17, 23, 0.97);
+          box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+        }
+
+        .landing-navigation a {
+          padding: 12px 14px;
+          border-radius: 8px;
+          color: rgba(255, 255, 255, 0.82);
+          font-size: 14px;
+          font-weight: 500;
+          text-decoration: none;
+          transition: background 0.2s, color 0.2s;
+        }
+
+        .landing-navigation a:hover {
+          background: rgba(212, 175, 55, 0.12);
+          color: #f4d03f;
+        }
 
         .landing-user-bar {
           display: flex;
@@ -341,6 +490,85 @@ export default function LandingPage({ onSelectResort, user, onLogout, onLogin })
           line-height: 1.6;
         }
 
+        .landing-about,
+        .landing-contact {
+          position: relative;
+          z-index: 10;
+          width: min(1100px, calc(100% - 48px));
+          margin: 0 auto 64px;
+          scroll-margin-top: 24px;
+        }
+
+        .landing-about {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) 260px;
+          align-items: center;
+          gap: 48px;
+          padding: 44px;
+          border: 1px solid rgba(212, 175, 55, 0.18);
+          border-radius: 24px;
+          background: linear-gradient(135deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.015));
+        }
+
+        .landing-section-eyebrow {
+          margin-bottom: 12px;
+          color: #d4af37;
+          font-size: 11px;
+          font-weight: 700;
+          letter-spacing: 3px;
+        }
+
+        .landing-about h2,
+        .landing-contact-heading h2 {
+          margin-bottom: 16px;
+          color: #fff;
+          font-family: 'Playfair Display', serif;
+          font-size: 32px;
+          line-height: 1.25;
+        }
+
+        .landing-about-copy > p:not(.landing-section-eyebrow),
+        .landing-contact-heading > p:not(.landing-section-eyebrow) {
+          color: rgba(255, 255, 255, 0.65);
+          font-size: 15px;
+          line-height: 1.8;
+        }
+
+        .landing-about-copy > p + p { margin-top: 12px; }
+
+        .landing-about-highlight {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          padding: 28px 20px;
+          border: 1px solid rgba(212, 175, 55, 0.24);
+          border-radius: 20px;
+          background: rgba(212, 175, 55, 0.07);
+          text-align: center;
+        }
+
+        .landing-about-highlight strong {
+          color: #f4d03f;
+          font-family: 'Playfair Display', serif;
+          font-size: 54px;
+          line-height: 1;
+        }
+
+        .landing-about-highlight > span:nth-child(2) {
+          margin-top: 8px;
+          color: rgba(255, 255, 255, 0.7);
+          font-size: 13px;
+        }
+
+        .landing-about-support {
+          margin-top: 22px;
+          padding-top: 18px;
+          border-top: 1px solid rgba(212, 175, 55, 0.2);
+          color: #fff;
+          font-size: 13px;
+          line-height: 1.5;
+        }
+
         /* Cards Section */
         .landing-cards {
           position: relative;
@@ -379,6 +607,62 @@ export default function LandingPage({ onSelectResort, user, onLogout, onLogin })
         .city-card.card-hovered {
           border-color: rgba(74, 144, 217, 0.3);
         }
+
+        .landing-contact-heading {
+          margin-bottom: 28px;
+          text-align: center;
+        }
+
+        .landing-contact-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 20px;
+        }
+
+        .landing-contact-card {
+          display: flex;
+          flex-direction: column;
+          align-items: flex-start;
+          gap: 12px;
+          padding: 28px;
+          border: 1px solid rgba(212, 175, 55, 0.2);
+          border-radius: 20px;
+          background: rgba(255, 255, 255, 0.035);
+        }
+
+        .landing-contact-card h3 {
+          color: #fff;
+          font-family: 'Playfair Display', serif;
+          font-size: 21px;
+        }
+
+        .landing-contact-type {
+          color: #d4af37;
+          font-size: 13px;
+          font-weight: 600;
+        }
+
+        .landing-contact-card address {
+          min-height: 48px;
+          color: rgba(255, 255, 255, 0.66);
+          font-size: 14px;
+          font-style: normal;
+          line-height: 1.7;
+        }
+
+        .landing-contact-card a {
+          display: inline-flex;
+          align-items: center;
+          gap: 9px;
+          color: rgba(255, 255, 255, 0.8);
+          font-size: 14px;
+          text-decoration: none;
+        }
+
+        .landing-contact-card a svg { color: #d4af37; }
+        .landing-contact-card a:hover { color: #f4d03f; }
+        .city-contact-card .landing-contact-type { color: #64b5f6; }
+        .city-contact-card a svg { color: #64b5f6; }
 
         /* Background images */
         .card-bg-image {
@@ -622,7 +906,12 @@ export default function LandingPage({ onSelectResort, user, onLogout, onLogin })
           position: relative;
           z-index: 10;
           padding: 0 40px 32px;
+          scroll-margin-top: 24px;
           text-align: center;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 10px;
         }
 
         .landing-footer p {
@@ -630,9 +919,27 @@ export default function LandingPage({ onSelectResort, user, onLogout, onLogin })
           font-size: 13px;
         }
 
+        .landing-admin-link {
+          background: none;
+          border: none;
+          color: rgba(212, 175, 55, 0.45);
+          font-size: 13px;
+          font-weight: 500;
+          cursor: pointer;
+          transition: all 0.3s;
+          font-family: inherit;
+        }
+
+        .landing-admin-link:hover {
+          color: #f4d03f;
+          text-shadow: 0 0 10px rgba(212, 175, 55, 0.3);
+        }
+
         /* Responsive */
         @media (max-width: 900px) {
           .landing-title { font-size: 44px; }
+          .landing-header { padding: 24px; }
+          .landing-about { grid-template-columns: minmax(0, 1fr) 210px; gap: 28px; padding: 32px; }
 
           .landing-cards {
             flex-direction: column;
@@ -655,10 +962,30 @@ export default function LandingPage({ onSelectResort, user, onLogout, onLogin })
         }
 
         @media (max-width: 600px) {
+          .landing-header { padding: 20px 16px; }
+          .landing-logo { gap: 10px; }
+          .landing-logo-icon { width: 44px; height: 44px; font-size: 16px; }
+          .landing-brand { font-size: 14px; letter-spacing: 1.5px; }
+          .landing-brand-sub { font-size: 9px; letter-spacing: 2px; }
+          .landing-header-actions { gap: 10px; }
+          .landing-user-bar { gap: 8px; }
+          .landing-user-greet { max-width: 120px; font-size: 11px; }
+          .landing-logout-btn { padding: 7px 10px; font-size: 11px; }
+          .landing-menu-toggle { width: 42px; height: 42px; }
+          .landing-about,
+          .landing-contact { width: calc(100% - 32px); margin-bottom: 44px; }
+          .landing-about { grid-template-columns: 1fr; gap: 22px; padding: 26px 22px; }
+          .landing-about h2,
+          .landing-contact-heading h2 { font-size: 27px; }
+          .landing-about-highlight { padding: 22px; }
+          .landing-contact-grid { grid-template-columns: 1fr; }
+          .landing-contact-card { padding: 24px; }
           .landing-title { font-size: 34px; }
           .card-title { font-size: 24px; }
           .card-content { padding: 28px; }
         }
+
+        #landing-resorts { scroll-margin-top: 24px; }
       `}</style>
     </div>
   );
